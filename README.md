@@ -1,22 +1,18 @@
-# ClerkDesk Mini App
+# ClerkDesk Mini App — этап 1 (фундамент)
 
-Starter implementation targeting GitHub Pages (static frontend) and Supabase (Postgres + Edge Functions). The existing Telegram bot is a separate service.
+Telegram Mini App для ClerkDesk. Frontend: GitHub Pages (`/clerkdesk-app/`). Backend: Supabase Edge Functions + PostgreSQL (схема `app`).
+Действующий Telegram Business-бот остаётся отдельным приложением (Render + Neon).
 
-## First deployment
+```
+frontend/                 Vite + React + TypeScript (сборка → GitHub Pages)
+supabase/migrations/      0002–0004 (поверх применённой 0001_foundation): API, привязка входа/порядок событий, роль clerkdesk_api
+supabase/preflight/       check_0001.sql — сверка реальной схемы перед 0002
+supabase/functions/       api (вход, сессии, пространства, настройки), bot-events (события от бота), _shared
+bot-integration/          изменения бота (отдельный пакет для ревью, не развёрнуты)
+tests/                    db (SQL), api+unit (Deno), bot (E2E, Python)
+docs/                     INSTRUCTION_RU.md, ENV.md, REPORT.md
+run-tests.sh              полный локальный прогон
+```
 
-1. Create a Supabase project and set the Edge Function secrets `BOT_TOKEN` (the ClerkDesk bot token) and `SESSION_SECRET` (a long random secret, at least 32 characters).
-2. Apply `supabase/migrations/0001_app_foundation.sql` in the Supabase SQL Editor.
-3. Deploy the `api` Edge Function in `supabase/functions/api` and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` as function secrets.
-4. Configure the Supabase Edge Function URL in `VITE_API_URL` for the frontend build.
-5. Build the frontend (`npm install`, `npm run build` in `frontend`) and publish the contents of `frontend/dist` to GitHub Pages. Configure the repository Pages source to GitHub Actions.
-
-The anon key is intended for browser use; the service role key and bot token must never be placed in frontend variables. Authentication requires Telegram's real `initData`; opening outside Telegram currently shows an explanatory screen.
-
-## Current scope
-
-Telegram initData verification (including age and signature checks), signed short-lived app session, user provisioning, and owner-checked workspace list/create/rename/delete. No billing, automation execution, AI provider settings, or business connection status is faked. Apply the migration only to a newly selected Supabase project; it creates an `app` schema and does not alter bot tables.
-
-## GitHub Pages configuration
-
-Use the included workflow. In GitHub repository Settings → Secrets and variables → Actions, add `VITE_API_URL`. Set the Vite base path in `frontend/vite.config.ts` to the repository name before publishing a project Pages site; for a custom domain keep `/`.
-
+Состав этапа 1: вход через Telegram, сессии, блокировка, рабочие пространства (создание/выбор/переименование/удаление), выбор дизайна и темы,
+RU/EN, раздел Telegram Business со статусом, кнопка поддержки. Остальные модули ТЗ **не реализованы** (см. `docs/REPORT.md`).

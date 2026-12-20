@@ -1,0 +1,215 @@
+export type Lang = "ru" | "en";
+
+export function pickLang(code?: string | null): Lang {
+  const c = (code ?? (typeof navigator !== "undefined" ? navigator.language : "") ?? "").toLowerCase();
+  return c.startsWith("ru") ? "ru" : "en";
+}
+
+const ru = {
+  loading: "Загрузка…",
+  retry: "Повторить",
+  openTgTitle: "Откройте ClerkDesk в Telegram",
+  openTgBody: "Вход в ClerkDesk выполняется только через Telegram. Вход по обычной ссылке в браузере пока не реализован — откройте приложение из бота.",
+  openTgButton: "Открыть @clerkdesk_bot в Telegram",
+  blockedTitle: "Доступ ограничен",
+  blockedBody: "Ваш аккаунт заблокирован. Если это ошибка, напишите в поддержку.",
+  authFailedTitle: "Не удалось войти",
+  authExpired: "Данные запуска устарели. Закройте Mini App и откройте его заново из бота.",
+  tabHome: "Главная",
+  tabBusiness: "Business",
+  tabSettings: "Настройки",
+  chooseStyleTitle: "Выберите оформление",
+  chooseStyleBody: "Позже его можно изменить в настройках.",
+  styleGlass: "ClerkDesk Glass",
+  styleGlassDesc: "Тёмно-синий фон и стеклянные панели.",
+  styleDashboard: "ClerkDesk Dashboard",
+  styleDashboardDesc: "Строгий деловой вид, светлая и тёмная тема.",
+  choose: "Выбрать",
+  wsTitle: "Рабочие пространства",
+  wsActive: "Активно",
+  wsSelect: "Сделать активным",
+  wsRename: "Переименовать",
+  wsDelete: "Удалить",
+  wsCreate: "Создать пространство",
+  wsEmptyTitle: "Пока нет рабочих пространств",
+  wsEmptyBody: "Создайте первое пространство — в нём будут жить ваши сценарии и настройки.",
+  wsContext: "Контекст панели",
+  wsContextNone: "Пространство не выбрано",
+  wsContextNote: "Выбор пространства сейчас меняет только контекст панели. Автоматизаций пока нет.",
+  nameLabel: "Название",
+  nameHint: "От 1 до 60 символов",
+  createTitle: "Новое пространство",
+  renameTitle: "Переименовать пространство",
+  save: "Сохранить",
+  create: "Создать",
+  cancel: "Отмена",
+  deleteTitle: "Удалить пространство?",
+  deleteBody: "Пространство «{name}» будет удалено без возможности восстановления.",
+  deleteConfirm: "Удалить",
+  modulesTitle: "Недоступные модули",
+  modulesNote: "Эти разделы ещё не реализованы.",
+  modAutomations: "Конструктор автоматизаций",
+  modAi: "ИИ-помощник",
+  modPlans: "Тарифы и оплата",
+  modStats: "Статистика",
+  notImplemented: "Не реализовано",
+  bizTitle: "Telegram Business",
+  bizUnconfirmed: "Статус не подтверждён",
+  bizUnconfirmedBody: "Сервис не получал от Telegram сведений о вашем подключении. Это не значит, что бот отключён: возможно, подключения нет или передача событий от бота ещё не включена.",
+  bizConnected: "Telegram подтвердил подключение",
+  bizConnectedBody: "Бот подключён к вашему аккаунту. Подтверждено: {date}.",
+  bizDisconnected: "Telegram подтвердил отключение",
+  bizDisconnectedBody: "Бот отключён от вашего аккаунта. Подтверждено: {date}.",
+  bizRights: "Права бота",
+  bizRightYes: "разрешено",
+  bizRightNo: "запрещено",
+  bizRefresh: "Обновить статус",
+  bizHowTitle: "Как подключить бота",
+  bizStep1: "Откройте Telegram → Настройки.",
+  bizStep2: "Выберите Telegram Business → Чат-боты.",
+  bizStep3: "Укажите @clerkdesk_bot и выберите чаты, с которыми бот может работать.",
+  bizStep4: "Включите нужные права бота и сохраните.",
+  bizStep5: "Вернитесь сюда и нажмите «Обновить статус».",
+  bizNote: "Названия пунктов могут отличаться в зависимости от версии Telegram.",
+  setDesign: "Оформление",
+  setTheme: "Тема",
+  themeDark: "Тёмная",
+  themeLight: "Светлая",
+  themeGlassNote: "Glass всегда тёмный.",
+  setLanguage: "Язык",
+  setLanguageValue: "Определяется языком Telegram",
+  setSupport: "Поддержка",
+  setSupportButton: "Написать в @clerkdesk_bot",
+  errNetwork: "Нет связи с сервером. Проверьте интернет и повторите.",
+  errRate: "Слишком много запросов. Подождите минуту.",
+  errInvalidName: "Название должно быть от 1 до 60 символов без управляющих символов.",
+  errLimit: "Достигнут предел числа пространств.",
+  errNotFound: "Объект не найден — возможно, он уже удалён.",
+  errBlocked: "Доступ ограничен.",
+  errGeneric: "Что-то пошло не так. Повторите попытку.",
+  errSession: "Сессия истекла. Закройте и снова откройте Mini App.",
+} as const;
+
+export type Key = keyof typeof ru;
+
+const en: Record<Key, string> = {
+  loading: "Loading…",
+  retry: "Retry",
+  openTgTitle: "Open ClerkDesk in Telegram",
+  openTgBody: "ClerkDesk sign-in works only through Telegram. Signing in from a regular browser link is not implemented yet — open the app from the bot.",
+  openTgButton: "Open @clerkdesk_bot in Telegram",
+  blockedTitle: "Access restricted",
+  blockedBody: "Your account is blocked. If this is a mistake, contact support.",
+  authFailedTitle: "Sign-in failed",
+  authExpired: "Launch data has expired. Close the Mini App and open it again from the bot.",
+  tabHome: "Home",
+  tabBusiness: "Business",
+  tabSettings: "Settings",
+  chooseStyleTitle: "Choose your look",
+  chooseStyleBody: "You can change it later in Settings.",
+  styleGlass: "ClerkDesk Glass",
+  styleGlassDesc: "Deep navy background with glass panels.",
+  styleDashboard: "ClerkDesk Dashboard",
+  styleDashboardDesc: "Strict business look, light and dark themes.",
+  choose: "Choose",
+  wsTitle: "Workspaces",
+  wsActive: "Active",
+  wsSelect: "Make active",
+  wsRename: "Rename",
+  wsDelete: "Delete",
+  wsCreate: "Create workspace",
+  wsEmptyTitle: "No workspaces yet",
+  wsEmptyBody: "Create your first workspace — your scenarios and settings will live there.",
+  wsContext: "Panel context",
+  wsContextNone: "No workspace selected",
+  wsContextNote: "Selecting a workspace currently only changes the panel context. There are no automations yet.",
+  nameLabel: "Name",
+  nameHint: "1 to 60 characters",
+  createTitle: "New workspace",
+  renameTitle: "Rename workspace",
+  save: "Save",
+  create: "Create",
+  cancel: "Cancel",
+  deleteTitle: "Delete workspace?",
+  deleteBody: "Workspace “{name}” will be deleted permanently.",
+  deleteConfirm: "Delete",
+  modulesTitle: "Unavailable modules",
+  modulesNote: "These sections are not implemented yet.",
+  modAutomations: "Automation builder",
+  modAi: "AI assistant",
+  modPlans: "Plans and payments",
+  modStats: "Statistics",
+  notImplemented: "Not implemented",
+  bizTitle: "Telegram Business",
+  bizUnconfirmed: "Status not confirmed",
+  bizUnconfirmedBody: "The service has not received any information about your connection from Telegram. This does not mean the bot is disconnected: there may be no connection, or event delivery from the bot is not enabled yet.",
+  bizConnected: "Telegram confirmed the connection",
+  bizConnectedBody: "The bot is connected to your account. Confirmed: {date}.",
+  bizDisconnected: "Telegram confirmed the disconnection",
+  bizDisconnectedBody: "The bot is disconnected from your account. Confirmed: {date}.",
+  bizRights: "Bot permissions",
+  bizRightYes: "allowed",
+  bizRightNo: "denied",
+  bizRefresh: "Refresh status",
+  bizHowTitle: "How to connect the bot",
+  bizStep1: "Open Telegram → Settings.",
+  bizStep2: "Choose Telegram Business → Chatbots.",
+  bizStep3: "Enter @clerkdesk_bot and choose the chats the bot may work with.",
+  bizStep4: "Turn on the permissions the bot needs and save.",
+  bizStep5: "Come back here and tap “Refresh status”.",
+  bizNote: "Menu names may differ depending on your Telegram version.",
+  setDesign: "Appearance",
+  setTheme: "Theme",
+  themeDark: "Dark",
+  themeLight: "Light",
+  themeGlassNote: "Glass is always dark.",
+  setLanguage: "Language",
+  setLanguageValue: "Follows your Telegram language",
+  setSupport: "Support",
+  setSupportButton: "Message @clerkdesk_bot",
+  errNetwork: "Cannot reach the server. Check your connection and retry.",
+  errRate: "Too many requests. Please wait a minute.",
+  errInvalidName: "The name must be 1–60 characters without control characters.",
+  errLimit: "The workspace limit has been reached.",
+  errNotFound: "Not found — it may have been deleted already.",
+  errBlocked: "Access restricted.",
+  errGeneric: "Something went wrong. Please try again.",
+  errSession: "Your session expired. Close and reopen the Mini App.",
+};
+
+const dict = { ru, en } as const;
+
+export function makeT(lang: Lang) {
+  return (k: Key, vars?: Record<string, string>) => {
+    let s: string = dict[lang][k];
+    if (vars) for (const [a, b] of Object.entries(vars)) s = s.replace(`{${a}}`, b);
+    return s;
+  };
+}
+export type T = ReturnType<typeof makeT>;
+
+export function errorText(t: T, code: string): string {
+  switch (code) {
+    case "network": return t("errNetwork");
+    case "rate_limited": return t("errRate");
+    case "invalid_name": case "invalid_idempotency_key": return t("errInvalidName");
+    case "limit_reached": return t("errLimit");
+    case "not_found": return t("errNotFound");
+    case "blocked": case "forbidden": return t("errBlocked");
+    case "session_invalid": return t("errSession");
+    case "invalid_auth": case "reopen_required": return t("authExpired");
+    default: return t("errGeneric");
+  }
+}
+
+export const RIGHT_LABELS: Record<string, { ru: string; en: string }> = {
+  can_reply: { ru: "Отвечать на сообщения", en: "Reply to messages" },
+  can_read_messages: { ru: "Читать сообщения", en: "Read messages" },
+  can_delete_sent_messages: { ru: "Удалять отправленные сообщения", en: "Delete sent messages" },
+  can_delete_all_messages: { ru: "Удалять все сообщения", en: "Delete all messages" },
+  can_edit_name: { ru: "Менять имя", en: "Edit name" },
+  can_edit_bio: { ru: "Менять описание профиля", en: "Edit bio" },
+  can_edit_profile_photo: { ru: "Менять фото профиля", en: "Edit profile photo" },
+  can_edit_username: { ru: "Менять имя пользователя", en: "Edit username" },
+  can_manage_stories: { ru: "Управлять историями", en: "Manage stories" },
+};
