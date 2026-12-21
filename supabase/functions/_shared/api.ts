@@ -1,6 +1,7 @@
 import { jwtVerify, SignJWT } from "npm:jose@5.9.6";
 import type { Sql } from "./db.ts";
 import { ApiError, clientIp, corsHeaders, jsonResponse, mapSqlError, readJsonBody } from "./http.ts";
+import { createNotifier, type Notifier } from "./notify.ts";
 import { ensureLimitedRole } from "./role-guard.ts";
 import { sha256Hex, verifyInitData } from "./telegram.ts";
 import { IDEM_RE, parseWorkspaceName, UUID_RE } from "./validate.ts";
@@ -11,6 +12,8 @@ export interface ApiConfig {
   allowedOrigins: string[];
   sessionTtlSec: number;
   initDataMaxAgeSec: number;
+  adminIds: Set<number>; // Telegram ID администраторов из ADMIN_TELEGRAM_IDS; пусто — админ-доступ закрыт
+  notify: Notifier; // отправка сообщений через Bot API
   loginReissueMax: number; // сколько раз можно повторно выдать сессию по тому же initData и тому же секрету клиента
   userLoginsPerMin?: number; // по умолчанию 10
   now?: () => number; // секунды Unix; для тестов
@@ -30,6 +33,8 @@ export function configFromEnv(): ApiConfig {
       .split(",").map((s) => s.trim()).filter(Boolean),
     sessionTtlSec: 8 * 3600,
     initDataMaxAgeSec: 3600,
+    adminIds: new Set((Deno.env.get("ADMIN_TELEGRAM_IDS") ?? "").split(",").map((x) => x.trim()).filter((x) => /^\d{1,15}$/.test(x)).map(Number)),
+    notify: createNotifier(Deno.env.get("BOT_TOKEN") ?? "", Deno.env.get("APP_URL") ?? "https://urik2112.github.io/clerkdesk-app/"),
     loginReissueMax: 5,
   };
 }
@@ -65,7 +70,7 @@ export function createApiHandler(sql: Sql, cfg: ApiConfig) {
 
   async function state(owner: number) {
     const [r] = await sql`select app.get_state(${owner}::bigint) as s`;
-    return r.s;
+    return { ...r.s, isAdmin: cfg.adminIds.has(owner) };
   }
 
   async function login(req: Request, ip: string) {
@@ -90,7 +95,7 @@ export function createApiHandler(sql: Sql, cfg: ApiConfig) {
     await limit(sql, `u:login:${v.user.id}`, 60, cfg.userLoginsPerMin ?? 10);
     const u = v.user;
     const [b] = await sql`select app.login_user(${u.id}::bigint, ${u.first_name}::text, ${u.last_name ?? null}::text,
-      ${u.username ?? null}::text, ${u.language_code ?? null}::text) as blocked`;
+      ${u.username ?? null}::text, ${u.language_code ?? null}::text, ${u.photo_url ?? null}::text) as blocked`;
     if (b.blocked) throw new ApiError(403, "blocked");
     const [s] = await sql`select * from app.create_login_session(${u.id}::bigint, ${cfg.sessionTtlSec}::int, ${digest}::text)`;
     const iat = nowSec();
@@ -102,6 +107,120 @@ export function createApiHandler(sql: Sql, cfg: ApiConfig) {
     return jsonResponse({ token, expiresAt: new Date((iat + cfg.sessionTtlSec) * 1000).toISOString(), state: await state(u.id) }, 200);
   }
 
+  const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
+  const intParam = (v: string | null) => (v !== null && /^\d{1,15}$/.test(v) ? Number(v) : 0);
+  const messageBody = async (req: Request) => {
+    const b = (await readJsonBody(req)).body;
+    if (typeof b !== "string" || b.length > 4000) throw new ApiError(422, "invalid_message");
+    return b.normalize("NFC");
+  };
+  const idemKey = (req: Request) => {
+    const k = req.headers.get("idempotency-key");
+    if (k === null || !IDEM_RE.test(k)) throw new ApiError(422, "invalid_idempotency_key");
+    return k;
+  };
+  const displayName = async (id: number) => {
+    const [u] = await sql`select app.get_state(${id}::bigint) as s`;
+    const x = u?.s?.user;
+    return x ? `${x.firstName}${x.username ? " @" + x.username : ""}` : String(id);
+  };
+
+  // Поддержка (чат пользователя) и админ-центр. Владелец всегда берётся из сессии; админ — из серверной настройки.
+  async function supportAdminRoute(req: Request, path: string, method: string, owner: number): Promise<Response> {
+    const url = new URL(req.url);
+    if (path === "/support") {
+      if (method === "GET") {
+        const [r] = await sql`select app.support_messages_get(${owner}::bigint, ${intParam(url.searchParams.get("after"))}::bigint, false) as m`;
+        return jsonResponse({ messages: r.m }, 200);
+      }
+      if (method !== "POST") throw new ApiError(405, "method_not_allowed");
+      await limit(sql, `u:sup:m:${owner}`, 60, 10);
+      await limit(sql, `u:sup:h:${owner}`, 3600, 40);
+      const body = await messageBody(req);
+      const [r] = await sql`select * from app.support_send(${owner}::bigint, ${owner}::bigint, false, ${body}::text, ${idemKey(req)}::text)`;
+      if (r.o_notify && !r.o_duplicate && cfg.adminIds.size > 0) {
+        const text = `Новое сообщение в поддержке ClerkDesk\n${await displayName(owner)} (ID ${owner}):\n${body.slice(0, 300)}`;
+        await Promise.allSettled([...cfg.adminIds].map((a) => cfg.notify(a, text, true)));
+      }
+      return jsonResponse({ id: Number(r.o_id), duplicate: r.o_duplicate }, r.o_duplicate ? 200 : 201);
+    }
+
+    // ---- админ-центр ----
+    const admin = owner;
+    if (path === "/admin/overview" && method === "GET") {
+      const [r] = await sql`select app.admin_overview() as o`;
+      return jsonResponse({ overview: r.o }, 200);
+    }
+    if (path === "/admin/users" && method === "GET") {
+      const q = (url.searchParams.get("q") ?? "").slice(0, 64);
+      const [r] = await sql`select app.admin_users(${q}::text, ${intParam(url.searchParams.get("after"))}::bigint, 20::int) as u`;
+      return jsonResponse({ ...r.u, adminIds: [...cfg.adminIds] }, 200);
+    }
+    const blk = /^\/admin\/users\/(\d{1,15})\/block$/.exec(path);
+    if (blk && method === "POST") {
+      const target = Number(blk[1]);
+      const b = await readJsonBody(req);
+      if (typeof b.blocked !== "boolean") throw new ApiError(422, "bad_args");
+      if (cfg.adminIds.has(target)) throw new ApiError(403, "forbidden"); // администраторов блокировать нельзя
+      await sql`select app.admin_set_blocked(${admin}::bigint, ${target}::bigint, ${b.blocked}::boolean)`;
+      return jsonResponse({ ok: true }, 200);
+    }
+    if (path === "/admin/support/threads" && method === "GET") {
+      const [r] = await sql`select app.admin_threads(50::int) as t`;
+      return jsonResponse({ threads: r.t }, 200);
+    }
+    const th = /^\/admin\/support\/threads\/(\d{1,15})$/.exec(path);
+    if (th) {
+      const uid = Number(th[1]);
+      if (method === "GET") {
+        const [r] = await sql`select app.support_messages_get(${uid}::bigint, ${intParam(url.searchParams.get("after"))}::bigint, true) as m`;
+        return jsonResponse({ messages: r.m }, 200);
+      }
+      if (method === "POST") {
+        await limit(sql, `u:sup:adm:${admin}`, 60, 60);
+        const body = await messageBody(req);
+        const [r] = await sql`select * from app.support_send(${uid}::bigint, ${admin}::bigint, true, ${body}::text, ${idemKey(req)}::text)`;
+        if (!r.o_duplicate) {
+          await sql`select app.admin_audit_add(${admin}::bigint, 'support_reply', ${uid}::bigint, ${sql.json({ messageId: Number(r.o_id) })}::jsonb)`;
+          if (r.o_notify) await cfg.notify(uid, "Поддержка ClerkDesk ответила на ваше сообщение. Откройте приложение, раздел «Поддержка».", true);
+        }
+        return jsonResponse({ id: Number(r.o_id), duplicate: r.o_duplicate }, r.o_duplicate ? 200 : 201);
+      }
+      throw new ApiError(405, "method_not_allowed");
+    }
+    if (path === "/admin/audit" && method === "GET") {
+      const before = intParam(url.searchParams.get("before"));
+      const [r] = await sql`select app.admin_audit_list(50::int, ${before || null}::bigint) as a`;
+      return jsonResponse({ items: r.a }, 200);
+    }
+    if (path === "/admin/broadcasts" && method === "GET") {
+      const [r] = await sql`select app.broadcast_list(10::int) as b`;
+      return jsonResponse({ items: r.b }, 200);
+    }
+    if (path === "/admin/broadcasts" && method === "POST") {
+      await limit(sql, `u:bc:create:${admin}`, 3600, 10);
+      const b = (await readJsonBody(req)).text;
+      if (typeof b !== "string" || b.length > 1500) throw new ApiError(422, "invalid_message");
+      const [r] = await sql`select * from app.broadcast_create(${admin}::bigint, ${b.normalize("NFC")}::text)`;
+      return jsonResponse({ id: Number(r.o_id), total: r.o_total }, 201);
+    }
+    const bc = /^\/admin\/broadcasts\/(\d{1,15})\/batch$/.exec(path);
+    if (bc && method === "POST") {
+      const id = Number(bc[1]);
+      const [t] = await sql`select app.broadcast_take_batch(${id}::bigint, 20::int) as t`;
+      const ids: number[] = t.t.ids;
+      let sent = 0, failed = 0;
+      for (const uid of ids) {
+        const r = await cfg.notify(uid, t.t.body, true);
+        if (r === "ok") sent++; else failed++;
+        await sleep(40); // ~25 сообщений/с, ниже лимита Telegram
+      }
+      const [p] = await sql`select app.broadcast_record(${id}::bigint, ${sent}::int, ${failed}::int) as p`;
+      return jsonResponse({ progress: { ...p.p, status: t.t.status === "done" ? "done" : p.p.status } }, 200);
+    }
+    throw new ApiError(404, "not_found");
+  }
+
   async function route(req: Request, path: string, ip: string): Promise<Response> {
     const method = req.method;
     if (path === "/auth/telegram") {
@@ -109,9 +228,13 @@ export function createApiHandler(sql: Sql, cfg: ApiConfig) {
       return await login(req, ip);
     }
     const { owner, jti } = await authenticate(req);
+    const adminRoute = path === "/admin" || path.startsWith("/admin/");
+    if (adminRoute && !cfg.adminIds.has(owner)) throw new ApiError(403, "forbidden"); // админ определяется только серверной настройкой
     await limit(sql, `u:req:${owner}`, 60, 120);
     const mutating = method !== "GET";
-    if (mutating) await limit(sql, `u:mut:${owner}`, 60, 30);
+    if (adminRoute) await limit(sql, `u:adm:${owner}`, 60, 300);
+    else if (mutating && path !== "/support") await limit(sql, `u:mut:${owner}`, 60, 30);
+    if (path === "/support" || adminRoute) return await supportAdminRoute(req, path, method, owner);
 
     if (path === "/me" && method === "GET") return jsonResponse({ state: await state(owner) }, 200);
 

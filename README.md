@@ -5,7 +5,7 @@ Telegram Mini App для ClerkDesk. Frontend: GitHub Pages (`/clerkdesk-app/`). 
 
 ```
 frontend/                 Vite + React + TypeScript (сборка → GitHub Pages)
-supabase/migrations/      0002–0004 (поверх применённой 0001_foundation): API, привязка входа/порядок событий, роль clerkdesk_api
+supabase/migrations/      0002–0005 (поверх применённой 0001_foundation): API, привязка входа/порядок событий, роль clerkdesk_api, поддержка и админ-центр
 supabase/preflight/       check_0001.sql — сверка реальной схемы перед 0002
 supabase/functions/       api (вход, сессии, пространства, настройки), bot-events (события от бота), _shared
 bot-integration/          изменения бота (отдельный пакет для ревью, не развёрнуты)
@@ -15,4 +15,4 @@ run-tests.sh              полный локальный прогон
 ```
 
 Состав этапа 1: вход через Telegram, сессии, блокировка, рабочие пространства (создание/выбор/переименование/удаление), выбор дизайна и темы,
-RU/EN, раздел Telegram Business со статусом, кнопка поддержки. Остальные модули ТЗ **не реализованы** (см. `docs/REPORT.md`).
+RU/EN, раздел Telegram Business со статусом и инструкцией как в боте, чат поддержки, админ-центр. Остальные модули ТЗ **не реализованы** (см. `docs/REPORT.md`).

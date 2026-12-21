@@ -1,8 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ApiFail } from "./api";
 import { Modal } from "./components";
-import { errorText, RIGHT_LABELS, type Lang, type T } from "./i18n";
-import { openSupport } from "./telegram";
+import { errorText, type T } from "./i18n";
 import type { AppState, InterfaceStyle, Theme, Workspace } from "./types";
 
 const newKey = () =>
@@ -179,45 +178,6 @@ export function HomeScreen({ t, state, busy, onCreate, onRename, onDelete, onSel
   );
 }
 
-/* ---------- Business ---------- */
-export function BusinessScreen({ t, lang, state, busy, onRefresh }: { t: T; lang: Lang; state: AppState; busy: boolean; onRefresh: () => void }) {
-  const b = state.business;
-  const date = b.confirmedAt ? new Date(b.confirmedAt).toLocaleString(lang === "ru" ? "ru-RU" : "en-GB") : "—";
-  const head = b.status === "connected" ? t("bizConnected") : b.status === "disconnected" ? t("bizDisconnected") : t("bizUnconfirmed");
-  const body = b.status === "connected" ? t("bizConnectedBody", { date }) : b.status === "disconnected" ? t("bizDisconnectedBody", { date }) : t("bizUnconfirmedBody");
-  const rights = Object.entries(b.rights ?? {});
-  return (
-    <main className="page">
-      <h1>{t("bizTitle")}</h1>
-      <section className={`card status status-${b.status}`} aria-live="polite">
-        <span className="dot" aria-hidden="true" />
-        <div>
-          <strong>{head}</strong>
-          <p className="muted">{body}</p>
-        </div>
-      </section>
-      {b.status === "connected" && rights.length > 0 && (
-        <section className="card">
-          <h2>{t("bizRights")}</h2>
-          <ul className="rights">
-            {rights.map(([k, v]) => (
-              <li key={k}><span>{RIGHT_LABELS[k]?.[lang] ?? k}</span><span className={v ? "ok-text" : "muted"}>{v ? t("bizRightYes") : t("bizRightNo")}</span></li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <button type="button" className="btn" onClick={onRefresh} disabled={busy}>{t("bizRefresh")}</button>
-      <section className="card">
-        <h2>{t("bizHowTitle")}</h2>
-        <ol className="steps">
-          {(["bizStep1", "bizStep2", "bizStep3", "bizStep4", "bizStep5"] as const).map((k) => <li key={k}>{t(k)}</li>)}
-        </ol>
-        <p className="muted">{t("bizNote")}</p>
-      </section>
-    </main>
-  );
-}
-
 /* ---------- Настройки ---------- */
 export function SettingsScreen(props: { t: T; state: AppState; busy: boolean; onStyle: (s: InterfaceStyle) => void; onTheme: (th: Theme) => void }) {
   const { t, state, busy } = props;
@@ -250,10 +210,6 @@ export function SettingsScreen(props: { t: T; state: AppState; busy: boolean; on
       <section className="card">
         <h2>{t("setLanguage")}</h2>
         <p className="muted">{t("setLanguageValue")}</p>
-      </section>
-      <section className="card">
-        <h2>{t("setSupport")}</h2>
-        <button type="button" className="btn primary" onClick={openSupport}>{t("setSupportButton")}</button>
       </section>
     </main>
   );

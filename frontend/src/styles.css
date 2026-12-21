@@ -128,3 +128,60 @@ input { font: inherit; font-size: 16px; /* 16px — iOS не увеличива�
 
 @media (max-width: 360px) { h1 { font-size: 1.35rem; } .btn { padding: 0 14px; } .page { padding-left: 12px; padding-right: 12px; } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+
+/* ---------- Business: инструкция как в боте ---------- */
+.italic { font-style: italic; }
+.small { font-size: 0.85rem; }
+blockquote { margin: 10px 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: var(--input-bg); border-radius: 0 12px 12px 0; }
+code { background: var(--input-bg); border: 1px solid var(--card-border); border-radius: 6px; padding: 1px 6px; font-size: 0.92em; }
+.ob { display: grid; gap: 4px; }
+.ob h2 { margin: 8px 0 0; }
+.ob-media { width: 100%; max-height: 260px; border-radius: 14px; background: #000; object-fit: contain; }
+.row.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.block-btn { width: 100%; margin: 6px 0; }
+.btn.success { background: var(--ok); border-color: transparent; color: #04140c; }
+.page > .btn + .card, .page > .card + .btn { margin-top: 12px; }
+
+/* ---------- чат ---------- */
+.chat-page { padding-bottom: 0; }
+.chat { display: flex; flex-direction: column; height: calc(100dvh - var(--safe-top) - var(--tabbar-h) - var(--safe-bottom) - 150px); min-height: 280px; }
+.chat-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 8px; padding: 8px 2px; }
+.center-text { text-align: center; margin: auto; }
+.msg { display: flex; align-items: flex-end; gap: 8px; max-width: 88%; }
+.msg.own { align-self: flex-end; flex-direction: row-reverse; }
+.bubble { display: grid; gap: 2px; padding: 8px 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-border); overflow-wrap: anywhere; white-space: pre-wrap; }
+.msg.own .bubble { background: linear-gradient(180deg, var(--accent), var(--accent-2)); border-color: transparent; color: var(--accent-text); }
+.bubble .who { font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.bubble time { font-size: 0.7rem; opacity: 0.75; justify-self: end; }
+.bubble.sending { opacity: 0.6; }
+.bubble.failed { outline: 2px solid var(--danger); }
+.composer { display: flex; gap: 8px; align-items: flex-end; padding: 8px 0 calc(8px); }
+.composer textarea { flex: 1; font: inherit; font-size: 16px; min-height: 46px; max-height: 120px; resize: none; padding: 11px 14px; border-radius: 14px; border: 1px solid var(--card-border); background: var(--input-bg); color: var(--text); }
+.composer textarea:focus-visible, .bc-text:focus-visible, input[type="search"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.counter { display: block; text-align: right; }
+
+/* ---------- аватар, бейджи, чипы ---------- */
+.avatar { border-radius: 50%; object-fit: cover; flex: none; display: inline-grid; place-items: center; color: #fff; font-weight: 700; }
+.avatar.fallback { background: var(--accent-2); }
+.support-av { width: 30px; height: 30px; font-size: 13px; }
+.badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--danger); color: #fff; font-size: 0.72rem; font-weight: 700; margin-left: 6px; }
+.tabbar button { position: relative; font-size: 0.82rem; padding: 0 4px; }
+.pill.bad { color: var(--danger); border-color: currentColor; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 4px 0 10px; scrollbar-width: none; }
+.chip { flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--card-border); background: var(--card); color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+.chip.on { background: var(--accent); color: var(--accent-text); border-color: transparent; }
+
+/* ---------- админ-центр ---------- */
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.stat { display: grid; gap: 2px; }
+.stat strong { font-size: 1.6rem; }
+.person { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; font: inherit; }
+button.thread { cursor: pointer; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col { display: flex; flex-direction: column; gap: 4px; }
+.col.end { align-items: flex-end; }
+input[type="search"] { margin: 4px 0; }
+.bc-text { width: 100%; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--card-border); background: var(--input-bg); color: var(--text); resize: vertical; min-height: 120px; }
+.tg-preview { background: #17212b; padding: 14px; border-radius: 14px; }
+.tg-bubble { background: #2b5278; color: #fff; padding: 8px 12px; border-radius: 14px 14px 14px 4px; max-width: 90%; white-space: pre-wrap; overflow-wrap: anywhere; }
+h3 { font-size: 0.95rem; margin: 12px 0 6px; }

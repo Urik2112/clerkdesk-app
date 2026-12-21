@@ -1,4 +1,4 @@
-import type { AppState, InterfaceStyle, Theme } from "./types";
+import type { AdminUser, AppState, AuditItem, BroadcastInfo, ChatMessage, InterfaceStyle, Overview, Theme, Thread } from "./types";
 
 // Публичный адрес API (не секрет). Можно переопределить переменной VITE_API_URL при сборке.
 // Пустая переменная (репозиторная vars.VITE_API_URL не задана) тоже даёт значение по умолчанию.
@@ -82,3 +82,21 @@ export const deleteWorkspace = async (id: string) => (await req("DELETE", `/work
 export const selectWorkspace = async (id: string) => (await req("POST", `/workspaces/${id}/select`)).state as AppState;
 export const setPreferences = async (p: { interfaceStyle?: InterfaceStyle; theme?: Theme }) =>
   (await req("PUT", "/preferences", p)).state as AppState;
+
+/* ---------- поддержка ---------- */
+export const getSupport = async (after = 0) => (await req("GET", `/support?after=${after}`)).messages as ChatMessage[];
+export const sendSupport = async (body: string, key: string) => { await req("POST", "/support", { body }, { "Idempotency-Key": key }); };
+
+/* ---------- админ-центр ---------- */
+export const adminOverview = async () => (await req("GET", "/admin/overview")).overview as Overview;
+export const adminUsers = async (q: string, after = 0) =>
+  (await req("GET", `/admin/users?q=${encodeURIComponent(q)}&after=${after}`)) as unknown as { items: AdminUser[]; hasMore: boolean; adminIds: number[] };
+export const adminBlock = async (id: number, blocked: boolean) => { await req("POST", `/admin/users/${id}/block`, { blocked }); };
+export const adminThreads = async () => (await req("GET", "/admin/support/threads")).threads as Thread[];
+export const adminThread = async (id: number, after = 0) => (await req("GET", `/admin/support/threads/${id}?after=${after}`)).messages as ChatMessage[];
+export const adminReply = async (id: number, body: string, key: string) => { await req("POST", `/admin/support/threads/${id}`, { body }, { "Idempotency-Key": key }); };
+export const adminAudit = async (before = 0) => (await req("GET", `/admin/audit${before ? `?before=${before}` : ""}`)).items as AuditItem[];
+export const adminBroadcasts = async () => (await req("GET", "/admin/broadcasts")).items as BroadcastInfo[];
+export const adminBroadcastCreate = async (text: string) => (await req("POST", "/admin/broadcasts", { text })) as unknown as { id: number; total: number };
+export const adminBroadcastBatch = async (id: number) =>
+  (await req("POST", `/admin/broadcasts/${id}/batch`)).progress as { id: number; total: number; sent: number; failed: number; status: "sending" | "done" };

@@ -43,9 +43,3 @@ export function paintTelegram(bg: string): void {
   const tg = getTg();
   try { tg?.setHeaderColor?.(bg); tg?.setBackgroundColor?.(bg); } catch { /* ignore */ }
 }
-
-export function openSupport(): void {
-  const tg = getTg();
-  if (tg?.openTelegramLink) tg.openTelegramLink(BOT_URL);
-  else window.open(BOT_URL, "_blank", "noopener,noreferrer");
-}

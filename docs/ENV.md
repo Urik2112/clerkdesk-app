@@ -5,6 +5,8 @@
 | `BOT_TOKEN` | Supabase → Edge Functions → Secrets | **Да** | Проверка подписи Telegram initData. Тот же токен, что у бота. |
 | `SESSION_JWT_SECRET` | Supabase → Edge Functions → Secrets | **Да** | Подпись сессионных JWT. Не короче 32 символов, случайная. |
 | `BOT_EVENTS_SECRET` | Supabase → Edge Functions → Secrets | **Да** | HMAC-подпись событий от бота. Не короче 32 символов. |
+| `ADMIN_TELEGRAM_IDS` | Supabase → Edge Functions → Secrets | Нет (но это права доступа) | Telegram ID администраторов через запятую. Пусто — админ-доступ закрыт. |
+| `APP_URL` | Supabase → Edge Functions → Secrets | Нет | Необязательно. Адрес Mini App для кнопки в уведомлениях. По умолчанию `https://urik2112.github.io/clerkdesk-app/`. |
 | `ALLOWED_ORIGINS` | Supabase → Edge Functions → Secrets | Нет | Разрешённые Origin через запятую. По умолчанию `https://urik2112.github.io`. |
 | `APP_DB_URL` | Supabase → Edge Functions → Secrets | **Да** | **Обязательна.** Строка подключения роли `clerkdesk_api` (пулер, порт 6543). Резервного перехода на `SUPABASE_DB_URL`/`postgres` нет. |
 | `CLERKDESK_EVENTS_URL` | Render → Environment (бот) | Нет | `https://yxexqrreoxjrxvsfzpxv.supabase.co/functions/v1/bot-events` |

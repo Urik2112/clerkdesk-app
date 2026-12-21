@@ -6,8 +6,8 @@ declare
   a bigint := 1001; b bigint := 1002; wa app.workspaces; wb app.workspaces; wa2 app.workspaces;
   s record; ok boolean; st jsonb; r text; code text; i int; d1 text; s1 text; s2 text; j1 uuid; j2 uuid;
 begin
-  perform app.login_user(a, 'Alice', null, 'alice', 'ru');
-  perform app.login_user(b, 'Bob', 'B', null, 'en');
+  perform app.login_user(a, 'Alice', null, 'alice', 'ru', null);
+  perform app.login_user(b, 'Bob', 'B', null, 'en', null);
   assert (select interface_style from app.user_preferences where owner_telegram_id = a) is null, 'style must be NULL before first choice';
 
   -- создание; первое пространство становится активным
@@ -75,7 +75,7 @@ begin
   assert not app.session_is_valid(s.o_jti, a), 'blocked user: session dead';
   begin perform app.create_session(a, 3600); assert false; exception when sqlstate 'CD403' then null; end;
   begin perform app.create_workspace(a, 'x', null); assert false; exception when sqlstate 'CD403' then null; end;
-  assert app.login_user(a, 'Alice2', null, null, 'ru') = true, 'login keeps blocked flag';
+  assert app.login_user(a, 'Alice2', null, null, 'ru', null) = true, 'login keeps blocked flag';
   assert app.set_user_blocked(a, false);
   for i in 1..12 loop perform app.create_session(b, 3600); end loop;
   assert (select count(*) from app.sessions where owner_telegram_id = b) = 10, 'max 10 sessions';
@@ -150,6 +150,6 @@ begin
   assert not (select rolsuper or rolbypassrls or rolcreaterole or rolcreatedb from pg_roles where rolname = 'clerkdesk_api');
   assert (select bool_and(prosecdef) from pg_proc where pronamespace = 'app'::regnamespace), 'all app functions are security definer';
   assert not has_function_privilege('anon', 'app.claim_login(text,text,timestamptz,integer)', 'execute');
-  assert (select count(*) from app.schema_migrations where version in ('0001_foundation', '0002_stage1_api', '0003_login_binding_event_order', '0004_api_role')) = 4;
+  assert (select count(*) from app.schema_migrations where version in ('0001_foundation', '0002_stage1_api', '0003_login_binding_event_order', '0004_api_role', '0005_support_admin')) = 5;
 end $$;
 select 'DB TESTS PASSED' as result;

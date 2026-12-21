@@ -56,8 +56,8 @@ export function clientIp(req: Request): string {
 const SQL_CODES: Record<string, { status: number; codes: string[] }> = {
   CD403: { status: 403, codes: ["forbidden", "blocked"] },
   CD404: { status: 404, codes: ["not_found"] },
-  CD409: { status: 409, codes: ["limit_reached", "idempotency_conflict"] },
-  CD422: { status: 422, codes: ["invalid_name", "invalid_style", "invalid_theme", "invalid_idempotency_key", "bad_args"] },
+  CD409: { status: 409, codes: ["limit_reached", "idempotency_conflict", "broadcast_in_progress"] },
+  CD422: { status: 422, codes: ["invalid_name", "invalid_style", "invalid_theme", "invalid_idempotency_key", "bad_args", "invalid_message", "no_recipients"] },
 };
 
 export function mapSqlError(e: unknown): ApiError | null {

@@ -11,7 +11,12 @@ const ORIGIN = "https://urik2112.github.io";
 // API работает под отдельной ролью clerkdesk_api; admin — только для подготовки/проверки данных в тестах.
 const sql = postgres(Deno.env.get("TEST_DB_URL") ?? "postgres://clerkdesk_api:apipw@localhost:5432/cd_test", { max: 2, prepare: false, onnotice: () => {} });
 const admin = postgres(Deno.env.get("TEST_ADMIN_DB_URL") ?? "postgres://postgres:pg@localhost:5432/cd_test", { max: 1, prepare: false, onnotice: () => {} });
+const ADMIN = 700000000 + (Date.now() % 100000000) + 900;
+const notified: { chatId: number; text: string }[] = [];
+const noDelivery = new Set<number>(); // пользователи, которым «Telegram» отказывает (бот заблокирован)
 const cfg = {
+  adminIds: new Set([ADMIN]),
+  notify: (chatId: number, text: string) => { notified.push({ chatId, text }); return Promise.resolve(noDelivery.has(chatId) ? "blocked" as const : "ok" as const); },
   botToken: BOT_TOKEN, jwtSecret: "x".repeat(40), allowedOrigins: [ORIGIN],
   sessionTtlSec: 8 * 3600, initDataMaxAgeSec: 3600, loginReissueMax: 3, userLoginsPerMin: 1000,
 };
@@ -364,6 +369,145 @@ Deno.test("лимит входов на пользователя: 11-й вход
     last = res.status; await res.body?.cancel();
   }
   assert.equal(last, 429);
+});
+
+// ---------- поддержка и админ-центр ----------
+const key = () => "k-" + crypto.randomUUID();
+const sup = (token: string, body: unknown, k = key()) => call("POST", "/support", { token, body: { body }, headers: { "idempotency-key": k } });
+
+Deno.test("поддержка: отправка, идемпотентность, валидация, изоляция веток, уведомление админов один раз", async () => {
+  const S1 = base + 301, S2 = base + 302;
+  const t1 = (await login(S1, "Саша")).token, t2 = (await login(S2, "Маша")).token;
+  notified.length = 0;
+  const k = key();
+  const m1 = await sup(t1, "  Не подключается бот ", k);
+  assert.equal(m1.status, 201);
+  assert.equal((await sup(t1, "Не подключается бот", k)).status, 200, "повтор с тем же ключом — без дубля");
+  assert.equal((await sup(t1, "Ещё деталь")).status, 201);
+  const list = (await call("GET", "/support", { token: t1 })).json.messages;
+  assert.deepEqual(list.map((m: { body: string }) => m.body), ["Не подключается бот", "Ещё деталь"]);
+  assert.equal(list[0].fromAdmin, false);
+  assert.deepEqual((await call("GET", "/support", { token: t2 })).json.messages, [], "ветка другого пользователя пуста");
+  const adminNotes = notified.filter((n) => n.chatId === ADMIN);
+  assert.equal(adminNotes.length, 1, "админ уведомлён один раз, пока не прочитал");
+  assert.ok(adminNotes[0].text.includes("Саша") && !adminNotes[0].text.includes(BOT_TOKEN));
+  assert.equal((await call("GET", `/support?after=${list[0].id}`, { token: t1 })).json.messages.length, 1, "after");
+  for (const bad of ["", "   ", "x".repeat(2001), "a\u0001b", 5, null]) assert.equal((await sup(t1, bad)).status, 422, JSON.stringify(bad));
+  assert.equal((await call("POST", "/support", { token: t1, body: { body: "x" } })).status, 422, "ключ идемпотентности обязателен");
+  assert.equal((await call("GET", "/support")).status, 401);
+});
+
+Deno.test("поддержка: не более 10 сообщений в минуту", async () => {
+  const t = (await login(base + 303)).token;
+  let last = 0;
+  for (let i = 0; i < 11; i++) last = (await sup(t, "m" + i)).status;
+  assert.equal(last, 429);
+});
+
+Deno.test("админ-центр: доступ только у ID из серверной настройки; без настройки закрыт", async () => {
+  const user = (await login(base + 304)).token, adm = (await login(ADMIN, "Админ")).token;
+  assert.equal((await call("GET", "/me", { token: user })).json.state.isAdmin, false);
+  assert.equal((await call("GET", "/me", { token: adm })).json.state.isAdmin, true);
+  for (const [m, p] of [["GET", "/admin/overview"], ["GET", "/admin/users"], ["GET", "/admin/support/threads"], ["GET", "/admin/audit"],
+    ["GET", "/admin/broadcasts"], ["POST", "/admin/broadcasts"], ["POST", `/admin/users/${ADMIN}/block`], ["GET", `/admin/support/threads/${base + 301}`]]) {
+    const r = await call(m, p, { token: user, body: m === "POST" ? { text: "x", blocked: true } : undefined });
+    assert.equal(r.status, 403, m + " " + p);
+  }
+  assert.equal((await call("GET", "/admin/overview", { token: adm })).status, 200);
+  const closed = createApiHandler(sql, { ...cfg, adminIds: new Set<number>() });
+  const res = await closed(new Request(BASE + "/admin/overview", { headers: { authorization: `Bearer ${adm}`, origin: ORIGIN, "cf-connecting-ip": nextIp() } }));
+  assert.equal(res.status, 403, "без ADMIN_TELEGRAM_IDS админ-доступ закрыт"); await res.body?.cancel();
+});
+
+Deno.test("админ-центр: обзор, поиск пользователей, блокировка, журнал", async () => {
+  const V = base + 305;
+  const vt = (await login(V, "Виктор")).token, adm = (await login(ADMIN, "Админ")).token;
+  const ov = (await call("GET", "/admin/overview", { token: adm })).json.overview;
+  assert.ok(ov.users >= 2 && typeof ov.supportUnreadThreads === "number");
+  const found = (await call("GET", `/admin/users?q=${encodeURIComponent("Виктор")}`, { token: adm })).json;
+  assert.equal(found.items.length, 1); assert.equal(found.items[0].telegramId, V); assert.equal(found.items[0].blocked, false);
+  assert.equal((await call("GET", `/admin/users?q=${V}`, { token: adm })).json.items[0].telegramId, V);
+  assert.equal((await call("GET", "/admin/users?q=%25", { token: adm })).json.items.length, 0, "% — не шаблон");
+  assert.equal((await call("POST", `/admin/users/${ADMIN}/block`, { token: adm, body: { blocked: true } })).status, 403, "себя/админа блокировать нельзя");
+  assert.equal((await call("POST", `/admin/users/${V}/block`, { token: adm, body: { blocked: "yes" } })).status, 422);
+  assert.equal((await call("POST", `/admin/users/999999999999/block`, { token: adm, body: { blocked: true } })).status, 404);
+  assert.equal((await call("POST", `/admin/users/${V}/block`, { token: adm, body: { blocked: true } })).status, 200);
+  assert.equal((await call("GET", "/me", { token: vt })).status, 401, "сессия заблокированного умерла");
+  assert.equal((await login(V)).status, 403);
+  assert.equal((await call("POST", `/admin/users/${V}/block`, { token: adm, body: { blocked: false } })).status, 200);
+  assert.equal((await login(V)).status, 200);
+  const audit = (await call("GET", "/admin/audit", { token: adm })).json.items;
+  assert.deepEqual(audit.slice(0, 2).map((a: { action: string }) => a.action), ["user_unblock", "user_block"]);
+  assert.equal(audit[0].adminId, ADMIN);
+});
+
+Deno.test("админ-центр: ответ в поддержке, уведомление пользователя, чтение", async () => {
+  const P = base + 306;
+  const pt = (await login(P, "Полина")).token, adm = (await login(ADMIN, "Админ")).token;
+  await sup(pt, "Помогите с Business");
+  const threads = (await call("GET", "/admin/support/threads", { token: adm })).json.threads;
+  const th = threads.find((x: { userId: number }) => x.userId === P);
+  assert.ok(th && th.unread >= 1 && th.lastPreview.includes("Business"));
+  const msgs = (await call("GET", `/admin/support/threads/${P}`, { token: adm })).json.messages;
+  assert.equal(msgs.at(-1).body, "Помогите с Business");
+  const after = (await call("GET", "/admin/support/threads", { token: adm })).json.threads.find((x: { userId: number }) => x.userId === P);
+  assert.equal(after.unread, 0, "просмотр админом помечает прочитанным");
+  notified.length = 0;
+  const k = key();
+  const rep = await call("POST", `/admin/support/threads/${P}`, { token: adm, body: { body: "Откройте вкладку Business" }, headers: { "idempotency-key": k } });
+  assert.equal(rep.status, 201);
+  assert.equal((await call("POST", `/admin/support/threads/${P}`, { token: adm, body: { body: "Откройте вкладку Business" }, headers: { "idempotency-key": k } })).status, 200);
+  assert.equal(notified.filter((n) => n.chatId === P).length, 1, "пользователь уведомлён один раз");
+  assert.equal((await call("GET", "/me", { token: pt })).json.state.supportUnread, 1, "бейдж непрочитанного");
+  const mine = (await call("GET", "/support", { token: pt })).json.messages;
+  assert.deepEqual(mine.map((m: { fromAdmin: boolean }) => m.fromAdmin), [false, true]);
+  assert.equal((await call("GET", "/me", { token: pt })).json.state.supportUnread, 0);
+  assert.equal((await call("POST", `/admin/support/threads/${P}`, { token: pt, body: { body: "я админ" }, headers: { "idempotency-key": key() } })).status, 403, "обычный пользователь не может отвечать от имени поддержки");
+  assert.equal((await call("POST", `/admin/support/threads/${P}`, { token: adm, body: { body: "" }, headers: { "idempotency-key": key() } })).status, 422);
+  assert.equal((await call("POST", `/admin/support/threads/999999999999`, { token: adm, body: { body: "x" }, headers: { "idempotency-key": key() } })).status, 404);
+});
+
+Deno.test("админ-центр: рассылка с прогрессом, пропуском заблокированных и защитой от параллельного запуска", async () => {
+  const adm = (await login(ADMIN, "Админ")).token;
+  const R1 = base + 307, R2 = base + 308;
+  await login(R1, "Р1"); await login(R2, "Р2");
+  noDelivery.add(R2); // Telegram отказывает: пользователь заблокировал бота
+  notified.length = 0;
+  const L = (await call("GET", "/admin/overview", { token: adm })).json.overview.users - (await call("GET", "/admin/overview", { token: adm })).json.overview.blockedUsers;
+  assert.equal((await call("POST", "/admin/broadcasts", { token: adm, body: { text: "" } })).status, 422);
+  assert.equal((await call("POST", "/admin/broadcasts", { token: adm, body: { text: "x".repeat(1501) } })).status, 422);
+  const c = await call("POST", "/admin/broadcasts", { token: adm, body: { text: "Обновление ClerkDesk" } });
+  assert.equal(c.status, 201); assert.ok(c.json.total >= 2);
+  assert.equal((await call("POST", "/admin/broadcasts", { token: adm, body: { text: "ещё одна" } })).status, 409, "одновременно одна рассылка");
+  let p = { status: "sending", sent: 0, failed: 0, total: 0 }, guard = 0;
+  while (p.status !== "done" && guard++ < 20) p = (await call("POST", `/admin/broadcasts/${c.json.id}/batch`, { token: adm })).json.progress;
+  assert.equal(p.status, "done");
+  assert.equal(p.sent + p.failed, c.json.total, "каждому получателю одна попытка");
+  assert.ok(p.failed >= 1 && p.sent >= 1);
+  const got = notified.filter((n) => n.text === "Обновление ClerkDesk");
+  assert.equal(new Set(got.map((n) => n.chatId)).size, got.length, "никому не отправлено дважды");
+  assert.ok(got.some((n) => n.chatId === R1));
+  assert.equal((await call("POST", `/admin/broadcasts/${c.json.id}/batch`, { token: adm })).json.progress.status, "done");
+  assert.equal(notified.filter((n) => n.text === "Обновление ClerkDesk").length, got.length, "завершённая рассылка ничего не отправляет");
+  const hist = (await call("GET", "/admin/broadcasts", { token: adm })).json.items;
+  assert.equal(hist[0].id, c.json.id); assert.equal(hist[0].status, "done");
+  assert.ok(L >= 0);
+  noDelivery.delete(R2);
+});
+
+Deno.test("уведомитель Telegram: токен не попадает в логи, 403 = бот заблокирован, 429 повторяется один раз", async () => {
+  const { createNotifier } = await import("../../supabase/functions/_shared/notify.ts");
+  const calls: string[] = [];
+  const f = ((url: string) => { calls.push(String(url)); return Promise.resolve(new Response(JSON.stringify({ ok: false }), { status: 403 })); }) as unknown as typeof fetch;
+  const logs: string[] = []; const ow = console.warn; console.warn = (...a: unknown[]) => { logs.push(a.join(" ")); };
+  try {
+    assert.equal(await createNotifier("111:SECRET-TOKEN", "https://x/", f)(1, "hi"), "blocked");
+    assert.ok(logs.length > 0 && logs.every((l) => !l.includes("SECRET-TOKEN")));
+    let n = 0;
+    const f429 = (() => Promise.resolve(++n === 1 ? new Response(JSON.stringify({ parameters: { retry_after: 0 } }), { status: 429 }) : new Response("{}", { status: 200 }))) as unknown as typeof fetch;
+    assert.equal(await createNotifier("1:T", "https://x/", f429)(1, "hi"), "ok");
+    assert.equal(n, 2);
+  } finally { console.warn = ow; }
 });
 
 Deno.test("завершение", async () => { await sql.end(); await admin.end(); });

@@ -9,6 +9,7 @@ export interface TgUser {
   last_name?: string;
   username?: string;
   language_code?: string;
+  photo_url?: string;
 }
 
 export type VerifyResult =
@@ -105,6 +106,7 @@ export async function verifyInitData(
       last_name: cap(u.last_name, 256),
       username: cap(u.username, 64),
       language_code: cap(u.language_code, 16),
+      photo_url: cap(u.photo_url, 256),
     },
   };
 }

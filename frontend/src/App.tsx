@@ -2,12 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import * as api from "./api";
 import { Spinner, Toast } from "./components";
 import { errorText, makeT, pickLang } from "./i18n";
-import { BusinessScreen, HomeScreen, SettingsScreen, StylePicker } from "./screens";
+import { AdminScreen } from "./admin";
+import { BusinessScreen } from "./business";
+import { HomeScreen, SettingsScreen, StylePicker } from "./screens";
+import { SupportScreen } from "./support";
 import { BOT_URL, getInitData, initTelegram, paintTelegram, telegramLanguage } from "./telegram";
 import type { AppState, InterfaceStyle, Theme } from "./types";
 
 type Phase = "loading" | "outside" | "blocked" | "failed" | "ready";
-type Tab = "home" | "business" | "settings";
+type Tab = "home" | "business" | "support" | "settings" | "admin";
 
 export function App() {
   const lang = useMemo(() => pickLang(telegramLanguage()), []);
@@ -68,6 +71,24 @@ export function App() {
     }
   }, [showToast, t]);
 
+  const refreshMe = useCallback(async (): Promise<AppState | null> => {
+    setBusy(true);
+    try { const s = await api.getMe(); setState(s); return s; }
+    catch (e) { showToast(errorText(t, e instanceof api.ApiFail ? e.code : "internal")); return null; }
+    finally { setBusy(false); }
+  }, [showToast, t]);
+  const supportRead = useCallback(() => setState((s) => (s && s.supportUnread ? { ...s, supportUnread: 0 } : s)), []);
+
+  // Бейдж непрочитанных ответов поддержки: тихое обновление раз в 30 с, пока открыта не вкладка поддержки.
+  useEffect(() => {
+    if (phase !== "ready" || tab === "support") return;
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      api.getMe().then((s) => setState((old) => (old ? { ...old, supportUnread: s.supportUnread, isAdmin: s.isAdmin } : old))).catch(() => undefined);
+    }, 30000);
+    return () => window.clearInterval(id);
+  }, [phase, tab]);
+
   if (phase === "loading") return <Shell><Spinner label={t("loading")} /></Shell>;
   if (phase === "outside") {
     return (
@@ -112,16 +133,19 @@ export function App() {
           onDelete={(id) => run(() => api.deleteWorkspace(id), { rethrow: true })}
           onSelect={(id) => run(() => api.selectWorkspace(id))} />
       )}
-      {tab === "business" && <BusinessScreen t={t} lang={lang} state={state} busy={busy} onRefresh={() => void run(api.getMe)} />}
+      {tab === "business" && <BusinessScreen t={t} lang={lang} state={state} busy={busy} onRefresh={refreshMe} toast={showToast} />}
+      {tab === "support" && <SupportScreen t={t} lang={lang} onRead={supportRead} />}
+      {tab === "admin" && state.isAdmin && <AdminScreen t={t} lang={lang} onSupportRead={() => undefined} />}
       {tab === "settings" && (
         <SettingsScreen t={t} state={state} busy={busy}
           onStyle={(s) => void run(() => api.setPreferences({ interfaceStyle: s }))}
           onTheme={(th) => void run(() => api.setPreferences({ theme: th }))} />
       )}
       <nav className="tabbar" aria-label="ClerkDesk">
-        {([["home", "tabHome"], ["business", "tabBusiness"], ["settings", "tabSettings"]] as const).map(([id, k]) => (
+        {([["home", "tabHome"], ["business", "tabBusiness"], ["support", "tabSupport"], ["settings", "tabSettings"], ...(state.isAdmin ? [["admin", "tabAdmin"]] : [])] as [Tab, "tabHome" | "tabBusiness" | "tabSupport" | "tabSettings" | "tabAdmin"][]).map(([id, k]) => (
           <button key={id} type="button" aria-current={tab === id ? "page" : undefined} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
             {t(k)}
+            {id === "support" && state.supportUnread > 0 && <span className="badge" aria-label={String(state.supportUnread)}>{state.supportUnread}</span>}
           </button>
         ))}
       </nav>
